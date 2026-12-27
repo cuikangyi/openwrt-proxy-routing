@@ -1,0 +1,51 @@
+#!/bin/sh
+. /usr/libexec/proxy-routing-config
+. /usr/share/libubox/jshn.sh
+read -r data
+json_load "$data" || exit 1
+json_get_var host host
+json_get_var kind kind
+json_get_var client client
+json_get_var dest dest
+json_init
+validip() { /usr/libexec/proxy-routing-fakeip normalize "$1/32" >/dev/null 2>&1; }
+member() { nft get element inet fw4 "$1" "{ $2 }" >/dev/null 2>&1; }
+if [ -n "$client" ] && validip "$client"; then
+ group='Direct group'; member pr_clients "$client" && group='Proxy group'
+ text=$group
+ member pr_dns_exempt "$client" && text="$text · DNS exempt"
+ json_add_string device "$text"
+fi
+if [ -n "$dest" ] && validip "$dest"; then
+ mark=0; text='Standard destination'
+ if member gateway_fake_ips "$dest"; then mark=$MARK; text=FakeIP
+ elif member pr_ip_proxy "$dest"; then text='IP rule · proxy clients only'; [ "$group" = 'Proxy group' ] && mark=$MARK; fi
+ if [ -n "$group" ] && pr_network; then
+  member pr_gateway "$client" && mark=0
+  text="$text · $(ip -4 route get "$dest" from "$client" iif "$LANDEV" mark "$mark" 2>/dev/null | head -1)"
+ fi
+ json_add_string route "$text"
+fi
+case "$kind" in A|AAAA|CNAME|HTTPS) ;; *) json_dump;exit;; esac
+case "$host" in ''|*[!a-zA-Z0-9_.-]*|-*|.*|*..*) json_dump;exit;; esac
+[ ${#host} -le 253 ] || exit 1
+w=$(mktemp -d /tmp/pr-query.XXXXXX) || exit 1
+trap 'rm -rf "$w"' EXIT
+for p in "$PP" "$DP" 53; do
+ drill -p "$p" @127.0.0.1 "$host" "$kind" >"$w/$p" 2>/dev/null &
+ echo $! >>"$w/pids"
+done
+for n in $(seq 1 3); do
+ active=0
+ for pid in $(cat "$w/pids");do kill -0 "$pid" 2>/dev/null && active=1;done
+ [ "$active" = 1 ] || break
+ sleep 1
+done
+for pid in $(cat "$w/pids");do kill "$pid" 2>/dev/null || :;done
+wait
+for p in "$PP" "$DP" 53; do
+ result=$(awk '/rcode:/{gsub(/,/,"",$6); r=$6} /^;; ANSWER SECTION/{a=1;next} /^;; AUTHORITY/{a=0} a && NF && $1!~/^;/{s=s "\n" substr($0,1,360)} /^;; Query time:/{print r " · " $4 " ms" (s?s:" · No records")}' "$w/$p" |head -14)
+ if awk '$4=="A"{print $5}' "$w/$p" | /usr/libexec/proxy-routing-fakeip has-fake "$(uci get proxy-routing.main.fake_ip_cidr)";then result="FakeIP · $result";fi
+ json_add_string "dns$p" "${result:-Timeout or query failed}"
+done
+json_dump

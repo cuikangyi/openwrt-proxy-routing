@@ -1,0 +1,7 @@
+*.apk
+*.tgz
+*.tar.gz
+.env*
+profile/
+*.key
+*.pem

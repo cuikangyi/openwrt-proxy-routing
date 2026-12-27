@@ -1,0 +1,17 @@
+#!/bin/sh
+(
+set -e
+[ ! -e /etc/nftables.d/90-gateway-policy.nft ] || exit 1
+pending=$(uci changes firewall)
+[ -z "$pending" ] || exit 1
+if ! uci -q get firewall.proxy_routing_sync >/dev/null; then
+    uci set firewall.proxy_routing_sync=include
+    uci set firewall.proxy_routing_sync.type=script
+    uci set firewall.proxy_routing_sync.path=/usr/libexec/proxy-routing-fakeip
+    uci set firewall.proxy_routing_sync.fw4_compatible=1
+    uci commit firewall
+else
+    [ "$(uci -q get firewall.proxy_routing_sync.path)" = /usr/libexec/proxy-routing-fakeip ] || exit 1
+fi
+/etc/init.d/proxy-routing enable
+)

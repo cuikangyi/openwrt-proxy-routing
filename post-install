@@ -1,0 +1,10 @@
+#!/bin/sh
+[ -S /var/run/ubus/ubus.sock ] || exit 0
+f=/etc/uci-defaults/95-proxy-routing
+if sh "$f"; then
+    rm -f "$f"
+    echo "Run fw4 check and reload firewall before enabling proxy-routing"
+else
+    echo 'Check legacy rules and pending firewall changes before running sh /etc/uci-defaults/95-proxy-routing' >&2
+    exit 1
+fi

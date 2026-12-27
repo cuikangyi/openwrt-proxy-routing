@@ -1,0 +1,27 @@
+{
+  "luci-app-proxy-routing": {
+    "description": "Configure proxy routing and read DNS failover status",
+    "read": {
+      "ubus": {
+        "luci.proxy-routing": [
+          "status",
+          "diagnose",
+          "history"
+        ]
+      },
+      "uci": [
+        "proxy-routing", "network"
+      ]
+    },
+    "write": {
+      "uci": [
+        "proxy-routing"
+      ],
+      "ubus": {
+        "luci.proxy-routing": [
+          "updateips"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,45 @@
+# Included inside inet fw4. DNS redirection is enabled by the health service.
+set pr_gateway {
+    type ipv4_addr
+}
+set pr_dns_exempt {
+    type ipv4_addr
+    flags interval
+    auto-merge
+}
+set pr_clients {
+    type ipv4_addr
+    flags interval
+    auto-merge
+}
+map pr_proxy {
+    type inet_service : inet_service
+}
+map pr_direct {
+    type inet_service : inet_service
+}
+chain pr_dispatch {
+    ip saddr @pr_dns_exempt counter return
+    ip saddr @pr_clients udp dport 53 ct mark set ct mark | 0x40000000 counter redirect to :udp dport map @pr_proxy
+    ip saddr @pr_clients tcp dport 53 counter redirect to :tcp dport map @pr_proxy
+    udp dport 53 ct mark set ct mark | 0x20000000 counter redirect to :udp dport map @pr_direct
+    tcp dport 53 counter redirect to :tcp dport map @pr_direct
+}
+set pr_ip_proxy { type ipv4_addr; flags interval; auto-merge; }
+set gateway_fake_ips {
+    type ipv4_addr
+    flags interval
+}
+chain gateway_policy {
+    type filter hook prerouting priority mangle - 5; policy accept;
+}
+chain gateway_destination_nat {
+    type nat hook prerouting priority dstnat - 5; policy accept;
+}
+
+map pr_local_dns { type inet_service : inet_service; }
+chain pr_local_out {
+ type nat hook output priority -105; policy accept;
+ ip daddr 127.0.0.2 udp dport 53 ct mark set ct mark | 0x40000000 counter redirect to :udp dport map @pr_local_dns
+ ip daddr 127.0.0.2 tcp dport 53 counter redirect to :tcp dport map @pr_local_dns
+}

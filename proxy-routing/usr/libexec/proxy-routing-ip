@@ -1,0 +1,57 @@
+#!/bin/sh
+set -e
+. /lib/functions.sh
+mode=${1:-restore}
+base=/etc/proxy-routing-ip
+mkdir -p "$base" /var/lock
+exec 7>/var/lock/pr-ip.lock
+flock -x 7
+w=$(mktemp -d /tmp/pr-ip.XXXXXX)
+trap 'rm -rf "$w"' EXIT
+validate() {
+ awk 'function bad(){err=1;exit} {sub(/#.*/,""); if(!NF)next; if(NF!=1)bad(); x=$1; if(x ~ /^[a-fA-F0-9:]+\/[0-9]+$/ && index(x,":"))next; if(x!~/^[0-9.]+(\/[0-9]+)?$/)bad(); n=split(x,a,"/"); p=n==1?32:a[2]; if(p+0<8||p+0>32||p~/^0/)bad(); if(split(a[1],b,".")!=4)bad(); v=0; for(i=1;i<=4;i++){if(!length(b[i])||b[i]+0>255||b[i]~/^0./)bad(); v=v*256+b[i]};if(v%2^(32-p)!=0)bad();if(b[1]<1||b[1]==10||b[1]==127||b[1]>=224||x~/^(192\.168|169\.254|172\.(1[6-9]|2[0-9]|3[01]))\./)bad(); if(!seen[x]++)print x; if(++c>4096)bad()} END{if(err||!c)exit 1}' "$1"
+}
+failed=0
+now=$(date +%s)
+rule() {
+ local id="$1" active scope url hours extra file last msg
+ config_get_bool active "$id" active 1
+ [ "$active" = 1 ] || return 0
+ scope=proxy
+ case "$scope" in all|proxy|direct) ;; *) exit 1;; esac
+ config_get url "$id" url ''
+ config_get hours "$id" hours 24
+ case "$hours" in 0|6|12|24|72|168) ;; *) hours=24;; esac
+ file=$base/$id
+ : >"$w/one"
+ msg='Manual'
+ if [ -n "$url" ]; then
+  last=$(cat /tmp/pr-time-$id 2>/dev/null || echo 0)
+  if [ "$mode" = update ] || { [ "$mode" = cron ] && [ "$hours" != 0 ] && [ $((now-last)) -ge $((hours*3600)) ]; }; then
+   if curl --proto '=https' -fsS --max-time 12 --max-filesize 131072 -o "$w/raw" -- "$url" && validate "$w/raw" >"$w/list"; then
+    if ! cmp -s "$w/list" "$file"; then cp "$w/list" "$file.new"; mv "$file.new" "$file"; fi
+    echo "$now" >/tmp/pr-time-$id
+    date '+%m-%d %H:%M Updated' >/tmp/pr-result-$id
+   else
+    failed=1; date '+%m-%d %H:%M Update failed' >/tmp/pr-result-$id
+   fi
+  fi
+  msg=$(cat /tmp/pr-result-$id 2>/dev/null || echo 'Not updated')
+  if [ "$mode" != restore ] && [ "$msg" != "$(cat /tmp/pr-reported-$id 2>/dev/null || :)" ];then /usr/libexec/proxy-routing-log "$id · $msg"; echo "$msg" >/tmp/pr-reported-$id; fi
+  if [ -s "$file" ]; then cat "$file" >>"$w/one"; else msg="$msg No cache"; fi
+ fi
+ config_get extra "$id" extra ''
+ if [ -n "$extra" ]; then printf '%s\n' "$extra" | tr ' ' '\n' >"$w/manual"; validate "$w/manual" >>"$w/one" || exit 1; fi
+ cat "$w/one" >>"$w/$scope"
+ echo "$id $(sort -u "$w/one"|wc -l) entries $msg" >>"$w/status"
+}
+: >"$w/status"
+config_load proxy-routing || exit 1
+config_foreach rule iprule
+for group in proxy; do
+ echo "flush set inet fw4 pr_ip_$group" >>"$w/nft"
+ if [ -s "$w/$group" ]; then sort -u "$w/$group" | awk -v g="$group" '{print "add element inet fw4 pr_ip_"g" { "$1" }"}' >>"$w/nft"; fi
+done
+nft -f "$w/nft"
+mv "$w/status" /tmp/pr-ip-status
+exit "$failed"

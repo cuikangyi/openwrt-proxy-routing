@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+[ -S /var/run/ubus/ubus.sock ] || exit 0
+/etc/init.d/proxy-routing stop
+/etc/init.d/proxy-routing disable
+# Never commit unrelated edits or remove someone else's include.
+if [ "$(uci -q get firewall.proxy_routing_sync.path || :)" = /usr/libexec/proxy-routing-fakeip ]; then
+    pending=$(uci changes firewall)
+    if [ -z "$pending" ]; then
+        uci delete firewall.proxy_routing_sync
+        uci commit firewall
+    else
+        echo 'Pending firewall edits: remove firewall.proxy_routing_sync manually' >&2
+    fi
+fi

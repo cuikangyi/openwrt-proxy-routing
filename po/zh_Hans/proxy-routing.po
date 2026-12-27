@@ -1,0 +1,350 @@
+msgid "(0 means off or not initialized)"
+msgstr "（0 表示关闭或未初始化）"
+
+msgid "53 → Main dnsmasq"
+msgstr "53 → 主 dnsmasq"
+
+msgid "Active DNS exceptions"
+msgstr "DNS 不接管（生效中）"
+
+msgid "Additional DNS exceptions"
+msgstr "额外不接管 DNS 的设备"
+
+msgid "Additional IPv4 addresses or CIDRs"
+msgstr "手动补充 IPv4 或 CIDR"
+
+msgid "Automatic update interval"
+msgstr "自动更新周期"
+
+msgid "Both groups healthy"
+msgstr "两组正常"
+
+msgid "Both resolvers should return a real IPv4 address for this domain."
+msgstr "两个实例都应为此域名返回真实 IPv4。"
+
+msgid "Check interval (seconds)"
+msgstr "检查间隔（秒）"
+
+msgid "Check the domain and IPv4 addresses. Enter at least one value."
+msgstr "请检查域名及 IPv4 地址，至少填写一项。"
+
+msgid "Choose different ports."
+msgstr "两个端口不能相同"
+
+msgid "Client IPv4"
+msgstr "设备 IPv4"
+
+msgid "Client group"
+msgstr "设备分组"
+
+msgid "Client policies"
+msgstr "设备分流"
+
+msgid "Consecutive failures before failover"
+msgstr "回退所需的连续失败次数"
+
+msgid "Consecutive successes before recovery"
+msgstr "恢复所需的连续成功次数"
+
+msgid "Current DNS paths · Refreshes every 5 seconds"
+msgstr "每 5 秒刷新 · 当前 DNS 转发路径"
+
+msgid "DNS exempt"
+msgstr "DNS 不接管"
+
+msgid "DNS settings"
+msgstr "DNS 设置"
+
+msgid "Destination IPv4"
+msgstr "目标 IPv4"
+
+msgid "Destination match and estimated route"
+msgstr "目标匹配与预计路由"
+
+msgid "Diagnostics"
+msgstr "诊断"
+
+msgid "Direct"
+msgstr "直连"
+
+msgid "Direct DNS port"
+msgstr "直连监听端口"
+
+msgid "Direct DNS upstream"
+msgstr "直连上游 DNS"
+
+msgid "Direct DNS ·"
+msgstr "直连 DNS ·"
+
+msgid "Direct group"
+msgstr "直连组"
+
+msgid "Domain name"
+msgstr "查询域名"
+
+msgid "Enable DNS redirection"
+msgstr "启用自动转发"
+
+msgid "Enabled"
+msgstr "启用"
+
+msgid "Enter IPv4 addresses, CIDRs or ranges. Other devices use direct DNS. DNS exceptions take precedence."
+msgstr "填写 IPv4、CIDR 或起止地址范围，其余设备默认直连。DNS 不接管名单优先。"
+
+msgid "Enter IPv4:port. The default port is 53."
+msgstr "。填写 IPv4:端口，省略端口时使用 53。"
+
+msgid "Enter a valid IPv4 network, e.g. 198.18.0.0/16."
+msgstr "请输入有效的 IPv4 网段，例如 198.18.0.0/16。"
+
+msgid "Enter an HTTPS URL."
+msgstr "请填写 HTTPS 地址"
+
+msgid "Enter an IPv4 address with an optional port (1–65535), e.g. 192.0.2.2:5301."
+msgstr "请输入 IPv4 地址，可附加 1–65535 的端口，例如 192.0.2.2:5301"
+
+msgid "Enter an IPv4 address, CIDR or range."
+msgstr "请输入 IPv4、CIDR 或地址范围"
+
+msgid "Enter an aligned IPv4 network."
+msgstr "请输入对齐的 IPv4 网段"
+
+msgid "FakeIP IPv4 subnet"
+msgstr "FakeIP IPv4 网段"
+
+msgid "FakeIP test domain"
+msgstr "FakeIP 探测域名"
+
+msgid "Fall back to direct DNS, then port 53"
+msgstr "回退顺序 直连 → 53"
+
+msgid "Fall back to port 53"
+msgstr "回退至 53"
+
+msgid "Fallback DNS"
+msgstr "备用 DNS"
+
+msgid "Fallback DNS · 53"
+msgstr "备用 DNS · 53"
+
+msgid "Fallback uses the main dnsmasq instance on port 53."
+msgstr "备用入口使用主 dnsmasq 的 53 端口。"
+
+msgid "Firewall rules not loaded"
+msgstr "防火墙规则未加载"
+
+msgid "Forward client IP (ECS /32)"
+msgstr "传递客户端 IP（ECS /32）"
+
+msgid "HTTPS subscription URL"
+msgstr "HTTPS 订阅地址"
+
+msgid "Health check domain"
+msgstr "健康探测域名"
+
+msgid "Health checks"
+msgstr "健康检查"
+
+msgid "History unavailable"
+msgstr "暂时无法读取历史"
+
+msgid "IP rule · proxy clients only"
+msgstr "特殊 IP · 仅代理组"
+
+msgid "IP rules"
+msgstr "特殊 IP"
+
+msgid "Leave blank for manual entries only. Use one IPv4 address or CIDR per line. IPv6 is ignored."
+msgstr "留空使用手动列表。每行一个 IPv4 或 CIDR，忽略 IPv6。"
+
+msgid "Local fallback DNS"
+msgstr "本机备用 DNS"
+
+msgid "Main dnsmasq"
+msgstr "主 dnsmasq"
+
+msgid "Main dnsmasq instance not detected"
+msgstr "未检测到主 dnsmasq 实例"
+
+msgid "Main dnsmasq is running. DNS redirection is inactive."
+msgstr "主 dnsmasq 正在运行，未接管 DNS"
+
+msgid "Manage DNS forwarding, failover and FakeIP routing for LAN and WireGuard clients."
+msgstr "管理 LAN 和 WireGuard 的 DNS 转发、故障回退和 FakeIP 路由。"
+
+msgid "Manual"
+msgstr "手动"
+
+msgid "Manual only"
+msgstr "仅手动"
+
+msgid "No active rules"
+msgstr "暂无启用的规则"
+
+msgid "No cache"
+msgstr "无缓存"
+
+msgid "No enabled rules"
+msgstr "暂无已启用的规则"
+
+msgid "No events yet"
+msgstr "暂无状态变化"
+
+msgid "No records"
+msgstr "无记录"
+
+msgid "No results. Check the input."
+msgstr "未收到结果，请检查输入。"
+
+msgid "Not updated"
+msgstr "未更新"
+
+msgid "Off"
+msgstr "关闭"
+
+msgid "On"
+msgstr "开启"
+
+msgid "Only proxy clients use the gateway for these destinations, independently of DNS failover. Use letters, numbers and underscores for rule names. Save and apply before updating subscriptions."
+msgstr "仅代理组设备匹配目标 IPv4 后经代理网关转发，独立于 DNS 回退。规则名请用英文字母、数字或下划线。先保存并应用，再更新订阅。"
+
+msgid "Proxy"
+msgstr "代理"
+
+msgid "Proxy DNS must return a FakeIP and direct DNS a real IPv4 address."
+msgstr "代理组要求返回 FakeIP，直连组要求返回真实 IPv4。"
+
+msgid "Proxy DNS port"
+msgstr "代理监听端口"
+
+msgid "Proxy DNS upstream"
+msgstr "代理上游 DNS"
+
+msgid "Proxy DNS ·"
+msgstr "代理 DNS ·"
+
+msgid "Proxy Routing"
+msgstr "代理路由"
+
+msgid "Proxy clients"
+msgstr "代理组设备"
+
+msgid "Proxy clients fall back to direct DNS, then port 53. Direct clients fall back to port 53. Service resumes after consecutive successful checks."
+msgstr "代理组按 代理 → 直连 → 53 回退，直连组按 直连 → 53 回退。连续探测成功后自动恢复。"
+
+msgid "Proxy gateway"
+msgstr "代理网关"
+
+msgid "Proxy gateway IPv4 address"
+msgstr "代理网关 IPv4 地址"
+
+msgid "Proxy group"
+msgstr "代理组"
+
+msgid "Proxy → %s · Direct → %s"
+msgstr "代理组 → %s　直连组 → %s"
+
+msgid "Query all three resolvers. Enter both optional IP addresses to estimate the next hop for LAN traffic."
+msgstr "域名会分别发往三个解析入口。设备与目标 IP 可选，同时填写可预估 LAN 流量的下一跳。"
+
+msgid "Query failed. Check the diagnostic service or sign in again."
+msgstr "查询失败，请检查诊断服务或重新登录。"
+
+msgid "Querying…"
+msgstr "正在查询…"
+
+msgid "Record type"
+msgstr "记录类型"
+
+msgid "Router proxy"
+msgstr "本机代理"
+
+msgid "Routing mark bit (zero-based)"
+msgstr "路由标记位（从 0 计数）"
+
+msgid "Routing table"
+msgstr "路由表"
+
+msgid "Run test"
+msgstr "开始测试"
+
+msgid "Running"
+msgstr "运行中"
+
+msgid "Standard destination"
+msgstr "普通地址"
+
+msgid "Status"
+msgstr "运行状态"
+
+msgid "Status unavailable"
+msgstr "暂时无法读取状态"
+
+msgid "Stopped"
+msgstr "已停止"
+
+msgid "Strip existing ECS data. Neither forwarder caches replies."
+msgstr "清除客户端原有 ECS。两个转发实例均不缓存。"
+
+msgid "Subscription status"
+msgstr "订阅状态"
+
+msgid "Switches and subscription updates · Last 100 entries, cleared on reboot"
+msgstr "切换与订阅记录 · 最近 100 条，重启清空"
+
+msgid "The router follows proxy DNS failover. Only IPv4 FakeIP traffic uses the gateway. Applications with their own DNS are unaffected. Requires DNS redirection."
+msgstr "本机系统 DNS 跟随代理组三级回退。仅 IPv4 FakeIP 经代理网关，显式指定 DNS 的应用除外。需启用自动转发。"
+
+msgid "These exceptions override the proxy client list. Queries to the router use port 53; other DNS destinations stay unchanged. The gateway and local DNS upstreams are exempt automatically. Enter IPv4 addresses, CIDRs or ranges. Destination routing still applies."
+msgstr "此名单优先于代理设备列表。使用路由器作为 DNS 时，直接由本机 53 端口解析，不转发到代理网关；手动指定其他 DNS 时，保留原始目标。代理网关和 LAN 内的 DNS 上游自动排除，无需重复添加。可填 IPv4、CIDR 或起止地址范围。仅跳过 53 端口重定向，不影响特殊 IP 路由。"
+
+msgid "Timeout (seconds)"
+msgstr "单次超时（秒）"
+
+msgid "Timeout or query failed"
+msgstr "超时或查询失败"
+
+msgid "Trusted LAN interface"
+msgstr "可信 LAN 接口"
+
+msgid "Update IP subscriptions now"
+msgstr "立即更新 IP 订阅"
+
+msgid "Update failed"
+msgstr "更新失败"
+
+msgid "Update requested for all enabled subscriptions. Check the status for results."
+msgstr "已请求更新全部已启用订阅，请查看状态。"
+
+msgid "Updated"
+msgstr "成功"
+
+msgid "Use proxy DNS on this router"
+msgstr "OpenWrt 本机使用代理"
+
+msgid "Use public IPv4 addresses or aligned /8 to /32 networks."
+msgstr "公网 IPv4 或对齐的 /8 至 /32 网段。"
+
+msgid "Used for FakeIP detection, routing and blackhole protection. Match the address pool on your gateway."
+msgstr "用于 FakeIP 识别、策略引流和黑洞兜底。改动时，请与 Mihomo 或其他代理网关的地址池同步。"
+
+msgid "Using fallback"
+msgstr "正在回退"
+
+msgid "WireGuard interfaces"
+msgstr "WireGuard 接口"
+
+msgid "e.g. 192.0.2.100"
+msgstr "例如 192.0.2.100"
+
+msgid "e.g. 203.0.113.10"
+msgstr "例如 203.0.113.10"
+
+msgid "e.g. github.com"
+msgstr "例如 github.com"
+
+msgid "entries"
+msgstr "条"
+
+msgid "hours"
+msgstr "小时"

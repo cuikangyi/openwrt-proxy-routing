@@ -1,0 +1,74 @@
+#!/bin/sh /etc/rc.common
+START=96
+STOP=10
+USE_PROCD=1
+
+endpoint() {
+    local ip="${1%%:*}" port=53 octet
+    case "$1" in *:*) port="${1#*:}";; esac
+    case "$ip" in ''|*[!0-9.]*|.*|*.|*..*) return 1;; esac
+    case "$port" in ''|*[!0-9]*|0*|??????*) return 1;; esac
+    [ "$port" -le 65535 ] || return 1
+    local IFS=.
+    set -- $ip
+    [ "$#" -eq 4 ] || return 1
+    for octet in "$@"; do
+        case "$octet" in 0?*|????*) return 1;; esac
+        [ "$octet" -le 255 ] || return 1
+    done
+    printf '%s#%s' "$ip" "$port"
+}
+forwarder() {
+    local name=$1 port=$2 backend=$3
+    procd_open_instance "$name"
+    procd_set_param command /usr/sbin/dnsmasq -k -C /dev/null -x /var/run/pr-$name.pid \
+        --bind-dynamic --interface=lo \
+        --port=$port --no-resolv --no-hosts --cache-size=0 --strip-subnet \
+        --server="$backend" --server=/lan/127.0.0.1#53 --server=/local/127.0.0.1#53
+    for dev in $DEVICES; do procd_append_param command "--interface=$dev"; done
+    for net in $SUBNETS; do procd_append_param command "--rev-server=$net,127.0.0.1#53"; done
+    if [ -f /etc/proxy-routing-local.sh ]; then . /etc/proxy-routing-local.sh; fi
+    if [ "$ecs" = 1 ]; then procd_append_param command --add-subnet=32; fi
+    procd_set_param respawn 3600 3 0
+    procd_close_instance
+}
+start_service() {
+    local enabled server direct probe fake interval timeout failures recovery fake_ip_cidr ecs
+    config_load proxy-routing
+    config_get_bool enabled main enabled 0
+    [ "$enabled" = 1 ] || return 0
+    . /usr/libexec/proxy-routing-config
+    pr_network || return 1
+    config_get server main server
+    config_get direct main direct_server
+    server="$(endpoint "$server")" && direct="$(endpoint "$direct")" || {
+        logger -t proxy-routing 'Invalid upstream endpoint'
+        /usr/libexec/proxy-routing-state clear
+        return 1
+    }
+    config_get_bool ecs main ecs 0
+    config_get fake_ip_cidr main fake_ip_cidr
+    config_get probe main probe_domain baidu.com
+    config_get fake main fake_ip_domain google.com
+    config_get interval main interval 30
+    config_get timeout main timeout 3
+    config_get failures main failure_threshold 2
+    config_get recovery main recovery_threshold 2
+    /usr/libexec/proxy-routing-fakeip apply || return 1
+    forwarder direct "$DP" "$direct"
+    forwarder proxy "$PP" "$server"
+    procd_open_instance health
+    procd_set_param command /bin/sh /usr/libexec/proxy-routing-health "$server" "$probe" "$fake" "$interval" "$timeout" "$failures" "$recovery" "$fake_ip_cidr"
+    procd_set_param file /etc/config/proxy-routing /usr/libexec/proxy-routing-health
+    procd_set_param respawn
+    procd_close_instance
+}
+service_stopped() { /usr/libexec/proxy-routing-fakeip stop; }
+reload_service() { stop; start; }
+service_triggers() {
+    local iface
+    procd_add_reload_trigger proxy-routing network
+    for iface in $(uci -q get proxy-routing.main.lan_network || echo lan) $(uci -q get proxy-routing.main.tunnels); do
+        procd_add_interface_trigger 'interface.*' "$iface" /etc/init.d/proxy-routing reload
+    done
+}

@@ -1,0 +1,124 @@
+#!/bin/sh
+if [ "${1:-}" = clear ]; then PP=5302; DP=5301; RT=109; GW=; else
+. /usr/libexec/proxy-routing-config
+fi
+set -e
+umask 077
+state=/var/run/proxy-routing.state
+exec 8>/var/lock/proxy-routing-state.lock
+flock -x 8
+mode=${1:-restore}
+p=53; d=53
+case "$mode" in
+ clear) rm -f "$state" ;;
+ publish) p=$2; d=$3 ;;
+ restore) if [ -s "$state" ]; then read -r p d < "$state" || :; fi ;;
+ *) exit 2;;
+esac
+case "$p,$d" in "$PP","$DP"|"$PP",53|"$DP","$DP"|53,53) ;; *) p=53; d=53;; esac
+if [ "$(uci -q get proxy-routing.main.enabled || echo 1)" != 1 ]; then mode=clear; fi
+if [ "$mode" = restore ] && [ "$(ubus call service list '{"name":"proxy-routing"}' | jsonfilter -e '@["proxy-routing"].instances.health.running')" != true ]; then p=53; d=53; fi
+r=/tmp/resolv.conf
+save=/tmp/pr-local-resolv
+restore_resolver() {
+ if [ -f "$save" ]; then
+  if grep -qx 'nameserver 127.0.0.2' "$r"; then mv "$save" "$r"; else rm -f "$save"; fi
+ fi
+}
+# Local DNS and policy cleanup must work even after fw4 has stopped.
+if [ "$mode" = clear ]; then
+ restore_resolver
+ if [ -s /var/run/pr-local-rule ]; then
+  read -r prev tab </var/run/pr-local-rule
+  ip -4 rule del pref 10997 iif lo to "$prev" lookup "$tab" 2>/dev/null || :
+  rm -f /var/run/pr-local-rule
+ fi
+fi
+nft list map inet fw4 pr_proxy >/dev/null 2>&1 || exit 0
+gateway=$GW
+if [ "$mode" = clear ]; then gateway=0.0.0.0; LANDEV=; else
+ . /lib/functions/network.sh
+ network_get_device LANDEV "$LAN" || exit 1
+fi
+case "$gateway" in ''|*[!0-9.]*) exit 1;; esac
+exempt="$gateway"
+for key in server direct_server; do
+    endpoint="$(uci -q get proxy-routing.main.$key || :)"
+    addr=${endpoint%%:*}
+    case "$addr" in ''|*[!0-9.]*|"$gateway") continue;; esac
+    case "$(ip -4 route get "$addr" 2>/dev/null)" in
+        *' via '*) ;;
+        *" dev $LANDEV "*) case ", $exempt, " in *", $addr, "*) ;; *) exempt="$exempt, $addr";; esac;;
+    esac
+done
+for addr in $(uci -q get proxy-routing.main.dns_exempt || :); do
+    case "$addr" in *[!0-9./-]*) exit 1;; esac
+    exempt="$exempt, $addr"
+done
+local_on=0
+if [ "$mode" != clear ] && [ "$(uci -q get proxy-routing.main.router_proxy || :)" = 1 ]; then
+ local_on=1
+ prefix=$(/usr/libexec/proxy-routing-fakeip normalize "$(uci get proxy-routing.main.fake_ip_cidr)")
+fi
+clients=''
+for addr in $(uci -q get proxy-routing.main.proxy_clients || :); do
+ case "$addr" in *[!0-9./-]*) exit 1;; esac
+ clients="${clients:+$clients, }$addr"
+done
+{
+ echo 'flush map inet fw4 pr_local_dns'
+ if [ "$local_on" = 1 ]; then echo "add element inet fw4 pr_local_dns { 53 : $p }"; fi
+ echo 'flush set inet fw4 pr_gateway'
+ if [ "$mode" != clear ]; then echo "add element inet fw4 pr_gateway { $gateway }"; fi
+ echo 'flush set inet fw4 pr_dns_exempt'
+ if [ "$mode" != clear ]; then echo "add element inet fw4 pr_dns_exempt { $exempt }"; fi
+ echo 'flush set inet fw4 pr_clients'
+ echo 'flush map inet fw4 pr_proxy'
+ echo 'flush map inet fw4 pr_direct'
+ if [ "$mode" != clear ]; then
+    if [ -n "$clients" ]; then echo "add element inet fw4 pr_clients { $clients }"; fi
+    echo "add element inet fw4 pr_proxy { 53 : $p }"
+    echo "add element inet fw4 pr_direct { 53 : $d }"
+ fi
+} | nft -f -
+# Only invalidate tagged, superseded UDP DNS mappings after nft commits.
+transition=/tmp/pr-active-ports
+oldp=0; oldd=0; oldl=0
+if [ -s "$transition" ];then read -r oldp oldd oldl <"$transition" || :;fi
+if [ "$mode" = clear ];then p=0; d=0;fi
+if [ "$oldp $oldd $oldl" != "$p $d $local_on" ]; then
+    /usr/libexec/proxy-routing-expire "$oldp" "$p" 0x40000000
+    /usr/libexec/proxy-routing-expire "$oldd" "$d" 0x20000000
+    if [ "$oldl" != "$local_on" ]; then conntrack -D -f ipv4 -p udp -d 127.0.0.2 --dport 53 >/dev/null 2>&1 || :; fi
+    echo "$p $d $local_on" > "$transition"
+    /usr/libexec/proxy-routing-log "Proxy $oldp → $p · Direct $oldd → $d · Router proxy $local_on (0 means off or not initialized)" || :
+fi
+if [ "$mode" = publish ]; then
+ if [ "$(cat "$state" 2>/dev/null || :)" != "$p $d" ]; then
+    echo "$p $d" > "$state.tmp"; mv "$state.tmp" "$state"
+    logger -t proxy-routing "proxy -> $p, direct -> $d"
+ fi
+fi
+
+if [ -f /var/run/pr-local-rule ]; then
+ read -r prev tab </var/run/pr-local-rule
+ if [ "$local_on" != 1 ] || [ "$prev $tab" != "$prefix $RT" ]; then
+    ip -4 rule del pref 10997 iif lo to "$prev" lookup "$tab" 2>/dev/null || :
+    rm -f /var/run/pr-local-rule
+ fi
+fi
+if [ "$local_on" = 1 ]; then
+ case "$(ip -4 rule show pref 10997)" in
+ *"to $prefix iif lo lookup $RT"*) ;;
+ '') echo "$prefix $RT" >/var/run/pr-local-rule
+    ip -4 rule add pref 10997 iif lo to "$prefix" lookup $RT;;
+ *) exit 1;;
+ esac
+ if [ -f "$r" ] && [ ! -L "$r" ] && ! grep -qx 'nameserver 127.0.0.2' "$r"; then
+  cp -p "$r" "$save"
+  { grep -v '^nameserver ' "$save" || :; echo 'nameserver 127.0.0.2'; } > "$r.pr"
+  chmod 644 "$r.pr"; mv "$r.pr" "$r"
+ fi
+else
+ restore_resolver
+fi

@@ -1,0 +1,34 @@
+#!/bin/sh
+. /usr/libexec/proxy-routing-config
+set -eu
+probe=$2; fake=$3; interval=$4; timeout=$5; failures=$6; recovery=$7; cidr=$8
+for n in "$interval" "$timeout" "$failures" "$recovery"; do case "$n" in ''|0*|*[!0-9]*) exit 1;; esac; done
+check() {
+    nslookup "-timeout=$timeout" -retry=1 -type=A "$2" "127.0.0.1:$1" 2>/dev/null | while read -r key val rest; do
+        if [ "$key" = 'Address:' ]; then case "$val" in *:*) ;; *) echo "$val";; esac; fi
+    done | /usr/libexec/proxy-routing-fakeip "$3" "$cidr"
+}
+step() {
+    next=$1; count=$2
+    if [ "$next" = "$3" ]; then count=0; return; fi
+    count=$((count+1)); limit=$failures
+    if [ "$3" = 1 ]; then limit=$recovery; fi
+    if [ "$count" -ge "$limit" ]; then next=$3; count=0; fi
+}
+pa=0; da=0; pc=0; dc=0
+if [ -r /var/run/proxy-routing.state ]; then
+ read -r a b < /var/run/proxy-routing.state || :
+ if [ "${a:-}" = "$PP" ]; then pa=1; fi
+ if [ "${b:-}" = "$DP" ]; then da=1; fi
+fi
+while :; do
+ pd=0; dd=0
+ if check "$DP" "$probe" has-real && check "$DP" "$fake" has-real; then dd=1; fi
+ if check "$PP" "$probe" has-real && check "$PP" "$fake" has-fake; then pd=1; fi
+ step "$pa" "$pc" "$pd"; pa=$next; pc=$count
+ step "$da" "$dc" "$dd"; da=$next; dc=$count
+ d=53; if [ "$da" = 1 ]; then d="$DP"; fi
+ p=$d; if [ "$pa" = 1 ]; then p="$PP"; fi
+ /usr/libexec/proxy-routing-state publish "$p" "$d" || logger -t proxy-routing 'DNS mapping failed'
+ sleep "$interval"
+done
