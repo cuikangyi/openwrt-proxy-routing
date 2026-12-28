@@ -348,3 +348,6 @@ msgstr "条"
 
 msgid "hours"
 msgstr "小时"
+
+msgid "DNS policies cover IPv4 clients only. IPv6 DNS servers advertised by RA can bypass these policies. If LAN clients already receive IPv4 DNS via DHCP, consider disabling RA DNS announcements (ra_dns=0) while keeping IPv6 and SLAAC enabled."
+msgstr "本插件仅接管通过 IPv4 发送的 DNS 请求。客户端使用 RA 公布的 IPv6 DNS 时，可能绕过设备分流。如果 DHCP 已下发 IPv4 DNS，可关闭 RA 的 DNS 公布（ra_dns=0），保留 IPv6 和 SLAAC。"

@@ -338,6 +338,7 @@ return view.extend({
         const btn=E('button',{type:'button',class:'btn cbi-button-action',click:run},_('Run test'));
         const row=(name,el)=>E('label',{style:'display:grid;gap:.4rem;min-width:0'},[document.createTextNode(name),el]);
         addPanel(diag,E('div',{},[
+            E('p',{},_('DNS policies cover IPv4 clients only. IPv6 DNS servers advertised by RA can bypass these policies. If LAN clients already receive IPv4 DNS via DHCP, consider disabling RA DNS announcements (ra_dns=0) while keeping IPv6 and SLAAC enabled.')),
             E('p',{},_('Query all three resolvers. Enter both optional IP addresses to estimate the next hop for LAN traffic.')),
             E('div',{style:'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:1rem;margin:1rem 0'},[row(_('Domain name'),host),row(_('Record type'),kind),row(_('Client IPv4'),client),row(_('Destination IPv4'),dest)]),btn,output
         ]));

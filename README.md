@@ -1,6 +1,6 @@
 # OpenWrt Proxy Routing
 
-**0.9.0** · DNS failover and IPv4 policy routing for an external proxy gateway.
+**0.9.1** · DNS failover and IPv4 policy routing for an external proxy gateway.
 
 Clients keep OpenWrt as their default gateway. OpenWrt redirects DNS queries by source address and routes FakeIP traffic to a separate gateway on the LAN. Ordinary traffic follows the existing routing table. No proxy core runs on the router.
 
@@ -26,7 +26,7 @@ Use apk-tools 3 with `mkpkg`. To select another executable, set `APK=/path/to/ap
 sh build.sh
 ```
 
-Copy both `0.9.0-r1.apk` files to an otherwise empty directory on the router. The packages are unsigned. Only install builds you trust. Back up your configuration and keep local administrative access available. Check free space, resolve any dnsmasq package conflict and review the simulation before installing.
+Copy both `0.9.1-r1.apk` files to an otherwise empty directory on the router. The packages are unsigned. Only install builds you trust. Back up your configuration and keep local administrative access available. Check free space, resolve any dnsmasq package conflict and review the simulation before installing.
 
 ```sh
 apk --simulate --allow-untrusted add ./*.apk
@@ -52,6 +52,20 @@ For subscriptions, use an HTTPS list with one IPv4 address or CIDR per line. To 
 ```cron
 17 * * * * /usr/libexec/proxy-routing-ip cron
 ```
+
+### IPv6 DNS and split policies
+
+DNS queries sent over IPv6 bypass the IPv4 source rules, even for A records. A client may alternate between the intended proxy resolver and the main router resolver. Check the DNS servers on the client and compare answers from each server.
+
+On OpenWrt with odhcpd, if DHCPv4 already supplies the router as DNS to all affected clients, you can omit RDNSS from LAN router advertisements. Check for pending DHCP edits and record the previous value first. For the default LAN section:
+
+```sh
+uci set dhcp.lan.ra_dns='0'
+uci commit dhcp
+/etc/init.d/odhcpd reload
+```
+
+This leaves IPv6 routing, SLAAC and AAAA lookups available. It does not disable DHCPv6 DNS, manual resolvers or encrypted DNS. IPv6-only clients may lose DNS access. Allow old advertisements and application caches to expire, then verify DNS servers and connectivity. To revert, restore the previous value (or delete the option if originally absent), commit and reload odhcpd. The plugin never changes this setting automatically.
 
 ## Removal
 
