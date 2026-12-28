@@ -5,9 +5,9 @@ pr_num() {
  [ "$1" -ge "$2" ] && [ "$1" -le "$3" ]
 }
 pr_config() {
- PP=$(pr_get proxy_port 5302); DP=$(pr_get direct_port 5301)
+ PP=$(pr_get proxy_port 1053)
  RT=$(pr_get route_table 109); BIT=$(pr_get mark_bit 16)
- pr_num "$PP" 1024 65535 && pr_num "$DP" 1024 65535 && [ "$PP" != "$DP" ] &&
+ pr_num "$PP" 1024 65535 &&
  pr_num "$RT" 1 252 && pr_num "$BIT" 1 28 || return 1
  MARK=$(printf '0x%x' "$((1 << BIT))")
  LAN=$(pr_get lan_network lan); WG=$(pr_get tunnels); GW=$(pr_get gateway)
@@ -34,7 +34,7 @@ pr_network() {
         RULES="$RULES
 add rule inet fw4 gateway_destination_nat iifname \"$dev\" ip saddr $net meta l4proto { tcp, udp } th dport 53 jump pr_dispatch
 add rule inet fw4 gateway_policy iifname \"$dev\" ip saddr $net ip daddr @gateway_fake_ips counter meta mark set meta mark | $MARK
-add rule inet fw4 gateway_policy iifname \"$dev\" ip saddr $net ip saddr @pr_clients ip daddr @pr_ip_proxy counter meta mark set meta mark | $MARK"
+add rule inet fw4 gateway_policy iifname \"$dev\" ip saddr $net ip daddr @pr_ip_proxy counter meta mark set meta mark | $MARK"
     done
  done
  [ -n "$SUBNETS" ]

@@ -14,10 +14,9 @@ case "${3:-$2}" in
  *.enabled|*.router_proxy) echo 1;;
  *.fake_ip_cidr) echo 198.18.0.0/16;;
  *.gateway) echo 192.0.2.2;;
- *.proxy_clients) echo 192.0.2.100;;
  *.proto) echo wireguard;;
  *.tunnels) echo "$TUN";;
- *.proxy_port) echo "$P";; *.direct_port) echo "$D";;
+ *.proxy_port) echo "$P";;
  *.route_table) echo "$TABLE";; *.mark_bit) echo "$B";;
  *) exit 1;;
 esac
@@ -30,10 +29,10 @@ for x in logger ubus jsonfilter proxy-routing-log proxy-routing-ip conntrack; do
 chmod +x "$w"/*
 [ -z "$(nft list tables)" ] || exit 1
 ip link set lo up
-export BR TUN P D TABLE B
+export BR TUN P TABLE B
 for BR in bridge7 eth0.20; do
- TUN=; P=5302; D=5301; TABLE=109; B=16; mark=0x10000
- if [ "$BR" = eth0.20 ]; then TUN=vpn; P=6402; D=6401; TABLE=122; B=18; mark=0x40000; fi
+ TUN=; P=1053; TABLE=109; B=16; mark=0x10000
+ if [ "$BR" = eth0.20 ]; then TUN=vpn; P=6402; TABLE=122; B=18; mark=0x40000; fi
  ip link add "$BR" type dummy; ip link set "$BR" up; ip address add 192.0.2.1/25 dev "$BR"
  ip rule add pref 11000 lookup 123
  if proxy-routing-fakeip apply; then exit 1; fi
@@ -48,10 +47,13 @@ for BR in bridge7 eth0.20; do
   if [ -n "$TUN" ]; then nft list chain inet fw4 gateway_destination_nat | grep -F '198.51.100.0/24'; fi
   ip route get 203.0.113.1 mark "$mark" | grep "table $TABLE"
   ip route get 198.18.0.7 | grep "table $TABLE"
-  for pair in "$P $D" "$P 53" "$D $D" '53 53'; do
-   set -- $pair; proxy-routing-state publish "$1" "$2"
-   nft -n list map inet fw4 pr_proxy | grep -q "53 : $1 "
-   nft -n list map inet fw4 pr_direct | grep -q "53 : $2 "
+  nft list chain inet fw4 gateway_policy | grep -q @pr_ip_proxy
+  if nft list set inet fw4 pr_clients 2>/dev/null; then exit 1; fi
+  for target in "$P" 53 "$P"; do
+   proxy-routing-state publish "$target"
+   for map in pr_proxy pr_local_dns; do
+    nft -n list map inet fw4 "$map" | grep -q "53 : $target "
+   done
   done
  done
  if [ -n "$TUN" ]; then
@@ -64,5 +66,5 @@ for BR in bridge7 eth0.20; do
  [ -n "$TUN" ] || nft delete table inet fw4
  ip link del "$BR"
 done
-if D=$P sh "$w/proxy-routing-config"; then exit 1; fi
+if P=53 sh "$w/proxy-routing-config"; then exit 1; fi
 echo PASS

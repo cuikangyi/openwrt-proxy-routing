@@ -15,20 +15,16 @@ step() {
     if [ "$3" = 1 ]; then limit=$recovery; fi
     if [ "$count" -ge "$limit" ]; then next=$3; count=0; fi
 }
-pa=0; da=0; pc=0; dc=0
+pa=0; pc=0
 if [ -r /var/run/proxy-routing.state ]; then
- read -r a b < /var/run/proxy-routing.state || :
+ read -r a < /var/run/proxy-routing.state || :
  if [ "${a:-}" = "$PP" ]; then pa=1; fi
- if [ "${b:-}" = "$DP" ]; then da=1; fi
 fi
 while :; do
- pd=0; dd=0
- if check "$DP" "$probe" has-real && check "$DP" "$fake" has-real; then dd=1; fi
+ pd=0
  if check "$PP" "$probe" has-real && check "$PP" "$fake" has-fake; then pd=1; fi
  step "$pa" "$pc" "$pd"; pa=$next; pc=$count
- step "$da" "$dc" "$dd"; da=$next; dc=$count
- d=53; if [ "$da" = 1 ]; then d="$DP"; fi
- p=$d; if [ "$pa" = 1 ]; then p="$PP"; fi
- /usr/libexec/proxy-routing-state publish "$p" "$d" || logger -t proxy-routing 'DNS mapping failed'
+ p=53; if [ "$pa" = 1 ]; then p="$PP"; fi
+ /usr/libexec/proxy-routing-state publish "$p" || logger -t proxy-routing 'DNS mapping failed'
  sleep "$interval"
 done

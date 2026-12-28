@@ -1,21 +1,15 @@
 # OpenWrt Proxy Routing
 
-**0.9.1** · DNS failover and IPv4 policy routing for an external proxy gateway.
+**0.9.2** · DNS failover and IPv4 policy routing for an external proxy gateway.
 
-Clients keep OpenWrt as their default gateway. OpenWrt redirects DNS queries by source address and routes FakeIP traffic to a separate gateway on the LAN. Ordinary traffic follows the existing routing table. No proxy core runs on the router.
+Clients keep OpenWrt as their gateway. A single uncached dnsmasq forwarder (port 1053 by default) handles intercepted IPv4 DNS. The upstream resolver manages client policies. After consecutive probe failures the router falls back to its main dnsmasq on port 53. Probes check DNS answers, not proxy exit connectivity.
 
-| Client policy | DNS path, in priority order |
-| --- | --- |
-| Proxy | Proxy resolver (5302) → direct resolver (5301) → main dnsmasq (53) |
-| Direct | Direct resolver (5301) → main dnsmasq (53) |
-| DNS exception | Keep the original DNS destination |
-
-The two forwarders use separate, uncached dnsmasq instances. Health checks distinguish real IPv4 replies from FakeIP replies and switch back after consecutive successes. They do not test the proxy exit itself. Manual and subscribed IPv4 destinations use the proxy gateway only for proxy clients, independently of DNS failover.
+**Upgrading from the two-forwarder design:** Back up your configuration and stop the old service first. Move client policies upstream before switching. The old client list and direct DNS settings are ignored. Manual and subscribed IPv4 destinations now use the proxy gateway for all clients on selected networks except the gateway itself, including DNS-exempt clients. Review these rules before enabling.
 
 ## Requirements
 
 - OpenWrt with APK, netifd, procd, firewall4, nftables, dnsmasq-full and working IPv4 policy routing. The build targets the OpenWrt 25.12 package format.
-- A LAN gateway that handles FakeIP traffic, plus proxy and direct DNS upstreams. The main dnsmasq instance must resolve independently on port 53.
+- A LAN gateway that handles FakeIP traffic, plus one upstream DNS server. The main dnsmasq instance must resolve independently on port 53.
 - LuCI and rpcd for the web interface. English and Simplified Chinese are included. The interface follows the LuCI language setting.
 
 ## Build and install
@@ -26,7 +20,7 @@ Use apk-tools 3 with `mkpkg`. To select another executable, set `APK=/path/to/ap
 sh build.sh
 ```
 
-Copy both `0.9.1-r1.apk` files to an otherwise empty directory on the router. The packages are unsigned. Only install builds you trust. Back up your configuration and keep local administrative access available. Check free space, resolve any dnsmasq package conflict and review the simulation before installing.
+Copy both `0.9.2-r1.apk` files to an otherwise empty directory on the router. The packages are unsigned. Only install builds you trust. Back up your configuration and keep local administrative access available. Check free space, resolve any dnsmasq package conflict and review the simulation before installing.
 
 ```sh
 apk --simulate --allow-untrusted add ./*.apk
@@ -42,8 +36,8 @@ Stop if any check fails. Do not install over a manually deployed copy. In partic
 Open **Services → Proxy Routing**. Redirection is off by default. Replace the documentation addresses in [the example](examples/proxy-routing) with your own settings.
 
 1. Select a trusted LAN and optional WireGuard interfaces. Only IPv4 sources in their assigned subnets are matched. A `/32` tunnel address does not include other peers.
-2. Set the gateway, both DNS upstreams and the same FakeIP pool used by the gateway. Use two distinct, available local ports. Block WAN access to the DNS listeners.
-3. Add proxy clients by IPv4 address, CIDR or range. Other clients use direct DNS. Exceptions affect DNS redirection only. ECS is optional and may expose client addresses to upstreams.
+2. Set the gateway, upstream, local port and FakeIP pool. Block WAN access to the listener.
+3. Configure DNS exceptions if needed. For per-client policies enable ECS /32 and trust only the router on your upstream. Strip ECS before forwarding externally. Ensure router probes receive a FakeIP for the configured test domain.
 4. Check for conflicts with table `109`, priorities `10997` and `11000`, mark `0x10000`, connection mark mask `0x60000000`, route protocol `242` and loopback address `127.0.0.2`. Do not reuse another service's table.
 5. Enable redirection, save and apply. Run `/etc/init.d/proxy-routing restart` and check `ubus call luci.proxy-routing status`. IPv6 and client-side encrypted DNS are outside the scope of interception.
 

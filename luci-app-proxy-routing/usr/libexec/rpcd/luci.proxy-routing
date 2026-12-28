@@ -22,7 +22,6 @@ case "$1:$2" in
             printf '%s\n' "$1" | sed -n 's/.*53 : \([0-9]*\) .*/\1/p'
         }
         target="$(getport "$dns_map")"
-        direct="$(getport "$(nft -n list map inet fw4 pr_direct 2>/dev/null)")"
         fake_ip_cidr="$(nft list set inet fw4 gateway_fake_ips 2>/dev/null |
 			sed -n 's/.*elements = { \([0-9./]*\) }.*/\1/p')"
 
@@ -43,7 +42,6 @@ case "$1:$2" in
         json_add_string iprules "$(cat /tmp/pr-ip-status 2>/dev/null)"
         json_add_string gateway "$(set_members pr_gateway)"
         json_add_string dns_exempt "$(set_members pr_dns_exempt)"
-        json_add_string direct "$direct"
         json_add_string target "$target"
 		json_add_string fake_ip_cidr "$fake_ip_cidr"
 		json_dump

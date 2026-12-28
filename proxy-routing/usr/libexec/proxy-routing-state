@@ -1,5 +1,5 @@
 #!/bin/sh
-if [ "${1:-}" = clear ]; then PP=5302; DP=5301; RT=109; GW=; else
+if [ "${1:-}" = clear ]; then PP=1053; RT=109; GW=; else
 . /usr/libexec/proxy-routing-config
 fi
 set -e
@@ -8,16 +8,16 @@ state=/var/run/proxy-routing.state
 exec 8>/var/lock/proxy-routing-state.lock
 flock -x 8
 mode=${1:-restore}
-p=53; d=53
+p=53
 case "$mode" in
  clear) rm -f "$state" ;;
- publish) p=$2; d=$3 ;;
- restore) if [ -s "$state" ]; then read -r p d < "$state" || :; fi ;;
+ publish) p=$2 ;;
+ restore) if [ -s "$state" ]; then read -r p < "$state" || :; fi ;;
  *) exit 2;;
 esac
-case "$p,$d" in "$PP","$DP"|"$PP",53|"$DP","$DP"|53,53) ;; *) p=53; d=53;; esac
+case "$p" in "$PP"|53) ;; *) p=53;; esac
 if [ "$(uci -q get proxy-routing.main.enabled || echo 1)" != 1 ]; then mode=clear; fi
-if [ "$mode" = restore ] && [ "$(ubus call service list '{"name":"proxy-routing"}' | jsonfilter -e '@["proxy-routing"].instances.health.running')" != true ]; then p=53; d=53; fi
+if [ "$mode" = restore ] && [ "$(ubus call service list '{"name":"proxy-routing"}' | jsonfilter -e '@["proxy-routing"].instances.health.running')" != true ]; then p=53; fi
 r=/tmp/resolv.conf
 save=/tmp/pr-local-resolv
 restore_resolver() {
@@ -42,7 +42,7 @@ if [ "$mode" = clear ]; then gateway=0.0.0.0; LANDEV=; else
 fi
 case "$gateway" in ''|*[!0-9.]*) exit 1;; esac
 exempt="$gateway"
-for key in server direct_server; do
+for key in server; do
     endpoint="$(uci -q get proxy-routing.main.$key || :)"
     addr=${endpoint%%:*}
     case "$addr" in ''|*[!0-9.]*|"$gateway") continue;; esac
@@ -60,11 +60,6 @@ if [ "$mode" != clear ] && [ "$(uci -q get proxy-routing.main.router_proxy || :)
  local_on=1
  prefix=$(/usr/libexec/proxy-routing-fakeip normalize "$(uci get proxy-routing.main.fake_ip_cidr)")
 fi
-clients=''
-for addr in $(uci -q get proxy-routing.main.proxy_clients || :); do
- case "$addr" in *[!0-9./-]*) exit 1;; esac
- clients="${clients:+$clients, }$addr"
-done
 {
  echo 'flush map inet fw4 pr_local_dns'
  if [ "$local_on" = 1 ]; then echo "add element inet fw4 pr_local_dns { 53 : $p }"; fi
@@ -72,31 +67,26 @@ done
  if [ "$mode" != clear ]; then echo "add element inet fw4 pr_gateway { $gateway }"; fi
  echo 'flush set inet fw4 pr_dns_exempt'
  if [ "$mode" != clear ]; then echo "add element inet fw4 pr_dns_exempt { $exempt }"; fi
- echo 'flush set inet fw4 pr_clients'
  echo 'flush map inet fw4 pr_proxy'
- echo 'flush map inet fw4 pr_direct'
  if [ "$mode" != clear ]; then
-    if [ -n "$clients" ]; then echo "add element inet fw4 pr_clients { $clients }"; fi
     echo "add element inet fw4 pr_proxy { 53 : $p }"
-    echo "add element inet fw4 pr_direct { 53 : $d }"
  fi
 } | nft -f -
 # Only invalidate tagged, superseded UDP DNS mappings after nft commits.
 transition=/tmp/pr-active-ports
-oldp=0; oldd=0; oldl=0
-if [ -s "$transition" ];then read -r oldp oldd oldl <"$transition" || :;fi
+oldp=0; oldl=0
+if [ -s "$transition" ];then read -r oldp oldl <"$transition" || :;fi
 if [ "$mode" = clear ];then p=0; d=0;fi
-if [ "$oldp $oldd $oldl" != "$p $d $local_on" ]; then
+if [ "$oldp $oldl" != "$p $local_on" ]; then
     /usr/libexec/proxy-routing-expire "$oldp" "$p" 0x40000000
-    /usr/libexec/proxy-routing-expire "$oldd" "$d" 0x20000000
     if [ "$oldl" != "$local_on" ]; then conntrack -D -f ipv4 -p udp -d 127.0.0.2 --dport 53 >/dev/null 2>&1 || :; fi
-    echo "$p $d $local_on" > "$transition"
-    /usr/libexec/proxy-routing-log "Proxy $oldp → $p · Direct $oldd → $d · Router proxy $local_on (0 means off or not initialized)" || :
+    echo "$p $local_on" > "$transition"
+    /usr/libexec/proxy-routing-log "Proxy $oldp → $p · Router proxy $local_on (0 means off or not initialized)" || :
 fi
 if [ "$mode" = publish ]; then
- if [ "$(cat "$state" 2>/dev/null || :)" != "$p $d" ]; then
-    echo "$p $d" > "$state.tmp"; mv "$state.tmp" "$state"
-    logger -t proxy-routing "proxy -> $p, direct -> $d"
+ if [ "$(cat "$state" 2>/dev/null || :)" != "$p" ]; then
+    echo "$p" > "$state.tmp"; mv "$state.tmp" "$state"
+    logger -t proxy-routing "proxy -> $p"
  fi
 fi
 

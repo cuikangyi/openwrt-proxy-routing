@@ -30,7 +30,7 @@ function localize(text) {
     return String(text || '').replace(/\(0 means off or not initialized\)|IP rule · proxy clients only|Timeout or query failed|Standard destination|Update failed|Router proxy|Direct group|Not updated|Proxy group|DNS exempt|No records|No cache|Updated|entries|Manual|Direct|Proxy/g, key => messages[key]);
 }
 
-const portOf=k=>String(uci.get('proxy-routing','main',k+'_port') || (k==='proxy'?5302:5301));
+const portOf=k=>String(uci.get('proxy-routing','main',k+'_port') || 1053);
 
 const getStatus = rpc.declare({
 	object: 'luci.proxy-routing',
@@ -135,10 +135,10 @@ function statusContents(status) {
 			title = _('Firewall rules not loaded');
 		}
 		else if (status.target) {
-			const normal = status.target === portOf('proxy') && status.direct === portOf('direct');
+			const normal = status.target === portOf('proxy');
             tone = status.running && normal ? 'primary' : 'warning';
-            title = normal ? _('Both groups healthy') : _('Using fallback');
-            endpoint = _('Proxy → %s · Direct → %s').format(status.target, status.direct || '—');
+            title = normal ? _('DNS healthy') : _('Using fallback');
+            endpoint = 'DNS → '+status.target;
 		}
 		else if (status.fallback_running) {
 			tone = 'warning';
@@ -161,7 +161,7 @@ function statusContents(status) {
 	if (readable) {
 		const opt = key => uci.get('proxy-routing','main',key);
         const path = port => {
-            const addr = {[portOf('proxy')]:opt('server'),[portOf('direct')]:opt('direct_server'),'53':_('Main dnsmasq')}[port];
+            const addr = {[portOf('proxy')]:opt('server'),'53':_('Main dnsmasq')}[port];
             return addr ? port+' → '+(addr.includes(':')?addr:addr+':53') : '—';
         };
         const details = [
@@ -173,7 +173,7 @@ function statusContents(status) {
 		];
 		panel.push(E('dl', { class: 'proxy-routing-details' }, details.map(([label, value]) =>
 			E('div', {}, [E('dt', {}, label), E('dd', {}, value)]))));
-        const paths = [[_('Proxy group'),path(status.target)],[_('Direct group'),path(status.direct)],[_('Fallback DNS'),_('53 → Main dnsmasq')],[_('IP rules'),localize(status.iprules) || _('No active rules')]];
+        const paths = [['DNS',path(status.target)],[_('Fallback DNS'),_('53 → Main dnsmasq')],[_('IP rules'),localize(status.iprules) || _('No active rules')]];
         panel.push(E('dl',{class:'proxy-routing-details pr-paths'},paths.map(([label,value])=>E('div',{},[E('dt',{},label),E('dd',{},[document.createTextNode(value)])]))));
     }
     return panel;
@@ -202,9 +202,9 @@ return view.extend({
             return sec;
         }
         const overview=page('overview',_('Status'));
-        const settings=page('devices',_('Client policies'));
+        const settings=page('devices',_('Access and routing'));
         const dns=page('dns',_('DNS settings'),_('Fallback uses the main dnsmasq instance on port 53.'));
-        const health=page('checks',_('Health checks'),_('Proxy clients fall back to direct DNS, then port 53. Direct clients fall back to port 53. Service resumes after consecutive successful checks.'));
+        const health=page('checks',_('Health checks'),_('Use port 53 on failure.'));
 
 		let field = settings.option(form.Flag, 'enabled', _('Enable DNS redirection'));
 		field.default = '1';
@@ -226,37 +226,33 @@ return view.extend({
         });
         for(const [key,title,def,min,max] of [
             ['route_table',_('Routing table'),109,1,252],['mark_bit',_('Routing mark bit (zero-based)'),16,1,28],
-            ['proxy_port',_('Proxy DNS port'),5302,1024,65535],['direct_port',_('Direct DNS port'),5301,1024,65535]]) {
+            ['proxy_port',_('Proxy DNS port'),1053,1024,65535]]) {
             field=(key.endsWith('_port')?dns:settings).option(form.Value,key,title);
             field.default=String(def); field.rmempty=false; field.datatype=`range(${min},${max})`;
-            if(key==='direct_port') field.validate=(sid,v)=>v!==map.lookupOption('proxy_port',sid)[0].formvalue(sid)||_('Choose different ports.');
         }
         for (const [key, label, example, hint] of [
-            ['server', _('Proxy DNS upstream'), '192.0.2.2:53', _('Fall back to direct DNS, then port 53')],
-            ['direct_server', _('Direct DNS upstream'), '192.0.2.2:5301', _('Fall back to port 53')]
+            ['server', _('Proxy DNS upstream'), '192.0.2.2:53', _('Fall back to port 53')],
         ]) {
             field = dns.option(form.Value, key, label, hint + ' ' + _('Enter IPv4:port. The default port is 53.'));
             field.placeholder = example;
             field.validate = validUpstream;
             field.rmempty = false;
         }
-        field = dns.option(form.Flag, 'ecs', _('Forward client IP (ECS /32)'), _('Strip existing ECS data. Neither forwarder caches replies.'));
+        field = dns.option(form.Flag, 'ecs', _('Forward client IP (ECS /32)'), _('Replace ECS without caching.'));
         field.rmempty = false;
-        field = settings.option(form.DynamicList, 'proxy_clients', _('Proxy clients'), _('Enter IPv4 addresses, CIDRs or ranges. Other devices use direct DNS. DNS exceptions take precedence.'));
-        field.validate = function(section, value) {
+        const validAddress = function(section, value) {
             if (!value) return true;
             if (validFakeIpCidr(value)) return true;
             const pair = value.split('-');
             const num = v => v.split('.').reduce((a,b) => a*256+Number(b),0);
             return (pair.length <= 2 && pair.every(v => validFakeIpCidr(v+'/32')) && num(pair[0]) <= num(pair[pair.length-1])) || _('Enter an IPv4 address, CIDR or range.');
         };
-        const validAddress = field.validate;
         field = settings.option(form.DynamicList, 'dns_exempt', _('Additional DNS exceptions'),
-            _('These exceptions override the proxy client list. Queries to the router use port 53; other DNS destinations stay unchanged. The gateway and local DNS upstreams are exempt automatically. Enter IPv4 addresses, CIDRs or ranges. Destination routing still applies.'));
+            _('Skip DNS redirection only. IP routing still applies.'));
         field.rmempty = true;
         field.validate = validAddress;
         field = health.option(form.Value, 'probe_domain', _('Health check domain'),
-			_('Both resolvers should return a real IPv4 address for this domain.'));
+			_('Expect a real IPv4 address.'));
 		field.datatype = 'hostname';
 		field.default = 'baidu.com';
 		field.rmempty = false;
@@ -268,7 +264,7 @@ return view.extend({
 		field.validate = (_section, value) => validFakeIpCidr(value) || _('Enter a valid IPv4 network, e.g. 198.18.0.0/16.');
 
 		field = health.option(form.Value, 'fake_ip_domain', _('FakeIP test domain'),
-			_('Proxy DNS must return a FakeIP and direct DNS a real IPv4 address.'));
+			_('Expect a FakeIP.'));
 		field.datatype = 'hostname';
 		field.rmempty = false;
 
@@ -284,7 +280,7 @@ return view.extend({
 			field.rmempty = false;
 		}
 
-		const group = map.section(form.TypedSection, 'iprule', _('IP rules'), _('Only proxy clients use the gateway for these destinations, independently of DNS failover. Use letters, numbers and underscores for rule names. Save and apply before updating subscriptions.'));
+		const group = map.section(form.TypedSection, 'iprule', _('IP rules'), _('IP rules apply to all clients except the gateway.'));
         group.addremove = true;
         group.anonymous = false;
         let f = group.option(form.Flag,'active',_('Enabled')); f.default='1'; f.rmempty=false;
@@ -328,7 +324,7 @@ return view.extend({
             try {
                 const data=await query(h,kind.value,c,d);
                 output.textContent='';
-                for(const [key,title] of [['device',_('Client group')],['route',_('Destination match and estimated route')],['dns'+portOf('proxy'),_('Proxy DNS ·')+' '+portOf('proxy')],['dns'+portOf('direct'),_('Direct DNS ·')+' '+portOf('direct')],['dns53',_('Fallback DNS · 53')]]){
+                for(const [key,title] of [['device','DNS'],['route',_('Destination match and estimated route')],['dns'+portOf('proxy'),_('Proxy DNS ·')+' '+portOf('proxy')],['dns53',_('Fallback DNS · 53')]]){
                     if(!data[key]) continue;
                     const pre=box();pre.textContent=String(data[key]).split('\n').map((line,i)=>i ? line : localize(line)).join('\n');output.append(E('h4',{},title),pre);
                 }
@@ -339,7 +335,7 @@ return view.extend({
         const row=(name,el)=>E('label',{style:'display:grid;gap:.4rem;min-width:0'},[document.createTextNode(name),el]);
         addPanel(diag,E('div',{},[
             E('p',{},_('DNS policies cover IPv4 clients only. IPv6 DNS servers advertised by RA can bypass these policies. If LAN clients already receive IPv4 DNS via DHCP, consider disabling RA DNS announcements (ra_dns=0) while keeping IPv6 and SLAAC enabled.')),
-            E('p',{},_('Query all three resolvers. Enter both optional IP addresses to estimate the next hop for LAN traffic.')),
+            E('p',{},_('Test forwarding and fallback DNS.')),
             E('div',{style:'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:1rem;margin:1rem 0'},[row(_('Domain name'),host),row(_('Record type'),kind),row(_('Client IPv4'),client),row(_('Destination IPv4'),dest)]),btn,output
         ]));
         addPanel(health,E('details',{style:'margin:1em 0'},[E('summary',{style:'cursor:pointer'},_('Switches and subscription updates · Last 100 entries, cleared on reboot')),historyBox]));
